@@ -1,0 +1,80 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    env:
+      UPSTREAM_REPO: "AUTHOR/PROJECT"
+      UPSTREAM_BRANCH: "main"
+      BASE_BRANCH: "main"
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
+
+      - name: Sync upstream and create PR
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch upstream "${UPSTREAM_BRANCH}"
+
+          TARGET="upstream/${UPSTREAM_BRANCH}"
+
+          if ! git merge-base HEAD "$TARGET" >/dev/null; then
+            echo "::error::No common Git history. Manual setup required."
+            exit 1
+          fi
+
+          if git merge-base --is-ancestor "$TARGET" HEAD; then
+            echo "Already up to date."
+            exit 0
+          fi
+
+          OPEN_PR=$(gh pr list --base "$BASE_BRANCH" --state open --limit 100 --json headRefName --jq '[.[] | select(.headRefName | startswith("sync/upstream-"))] | length')
+
+          if [ "$OPEN_PR" -gt 0 ]; then
+            echo "An upstream sync PR is already open."
+            exit 0
+          fi
+
+          SYNC_BRANCH="sync/upstream-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$SYNC_BRANCH"
+
+          if ! git merge --no-ff --no-edit "$TARGET"; then
+            git merge --abort
+            echo "::error::Merge conflict. Manual resolution required."
+            exit 1
+          fi
+
+          git push origin "$SYNC_BRANCH"
+
+          gh pr create \
+            --base "$BASE_BRANCH" \
+            --head "$SYNC_BRANCH" \
+            --title "Sync upstream updates" \
+            --body "Upstream: $UPSTREAM_REPO
+
+          Please review all changes, especially Wrangler configuration and Cloudflare resource bindings, before merging."
