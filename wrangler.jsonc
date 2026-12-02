@@ -7,6 +7,7 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["QqQrChannel"] }
   ],
+
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "folia-major",
   "main": "./worker/index.ts",
