@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      UPSTREAM_REPO: "AUTHOR/PROJECT"
+      UPSTREAM_REPO: "chthollyphile/folia-major"
       UPSTREAM_BRANCH: "main"
       BASE_BRANCH: "main"
       GH_TOKEN: ${{ github.token }}
